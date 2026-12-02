@@ -3,6 +3,30 @@ const pool = require("../config/db");
 const XLSX = require("xlsx");
 const fs = require("fs");
 
+const PRIVATE_FIELDS = [
+  "date_of_birth",
+  "bank_name",
+  "bank_account",
+  "ssnit_number",
+  "ghana_card_number",
+  "basic_salary",
+  "transport_allowance",
+  "housing_allowance",
+  "utility_allowance",
+  "risk_allowance",
+  "other_allowances",
+  "other_deductions",
+];
+
+const PRIVATE_ROLES = ["Administrator", "HR Officer", "Payroll Officer"];
+
+const forRole = (req, row) => {
+  if (PRIVATE_ROLES.includes(req.user && req.user.role)) return row;
+  const copy = { ...row };
+  for (const field of PRIVATE_FIELDS) delete copy[field];
+  return copy;
+};
+
 /*
 |--------------------------------------------------------------------------
 | GET EMPLOYEES
@@ -37,7 +61,7 @@ const getEmployees = async (req, res) => {
 
     return res.json({
       success: true,
-      data: rows,
+      data: rows.map((row) => forRole(req, row)),
     });
   } catch (error) {
     console.error(error);
@@ -95,7 +119,7 @@ const getEmployee = async (req, res) => {
 
     return res.json({
       success: true,
-      data: rows[0],
+      data: forRole(req, rows[0]),
     });
   } catch (error) {
     console.error(error);
