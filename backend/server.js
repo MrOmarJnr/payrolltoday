@@ -61,6 +61,8 @@ const { guard } = require("./middleware/access");
 
 const app = express();
 
+app.set("trust proxy", 2);
+
 app.use(helmet());
 
 app.use(
