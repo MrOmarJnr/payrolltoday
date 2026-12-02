@@ -57,6 +57,7 @@ const attendanceSyncRoutes = require("./routes/attendanceSync.routes");
 
 
 const pool = require("./config/db");
+const { guard } = require("./middleware/access");
 
 const app = express();
 
@@ -104,16 +105,16 @@ app.get("/api/health", async (req, res) => {
 
 
 app.use("/api/auth", authRoutes);
-app.use("/api/departments", departmentRoutes);
-app.use("/api/employees", employeeRoutes);
-app.use("/api/attendance", attendanceRoutes);
+app.use("/api/departments", guard({ write: ["HR Officer"] }), departmentRoutes);
+app.use("/api/employees", guard({ write: ["HR Officer"] }), employeeRoutes);
+app.use("/api/attendance", guard({ write: ["HR Officer", "Payroll Officer"] }), attendanceRoutes);
 app.use("/api/leave", leaveRoutes);
-app.use("/api/payroll", payrollRoutes);
-app.use("/api/payslips", payslipRoutes);
-app.use("/api/reports", reportsRoutes);
-app.use("/api/settings", settingsRoutes);
-app.use("/api/users", userRoutes);
-app.use("/api/hikvision", hikvisionRoutes);
+app.use("/api/payroll", guard({ read: ["Payroll Officer"], write: ["Payroll Officer"] }), payrollRoutes);
+app.use("/api/payslips", guard({ read: ["Payroll Officer", "Read Only"], write: ["Payroll Officer"] }), payslipRoutes);
+app.use("/api/reports", guard({ read: ["HR Officer", "Payroll Officer", "Read Only"], write: [] }), reportsRoutes);
+app.use("/api/settings", guard({ write: [] }), settingsRoutes);
+app.use("/api/users", guard({ read: [], write: [] }), userRoutes);
+app.use("/api/hikvision", guard({ read: [], write: [] }), hikvisionRoutes);
 
 // ---- ERP: Finance ----
 app.use("/api/expense-categories", expenseCategoryRoutes);
