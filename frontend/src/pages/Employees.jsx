@@ -10,6 +10,7 @@ import {
   Save,
   Upload,
   Download,
+  Smartphone,
 } from "lucide-react";
 import api from "../services/api";
 import { usePager, Pager } from "./_shiftui";
@@ -254,6 +255,27 @@ export default function Employees() {
     } catch (error) {
       console.error(error);
       alert(error.response?.data?.message || "Failed to save employee.");
+    }
+  };
+
+  const [passwordFor, setPasswordFor] = useState(null);
+  const [appPassword, setAppPassword] = useState("");
+  const [passwordMsg, setPasswordMsg] = useState("");
+
+  const openAppPassword = (emp) => {
+    setPasswordFor(emp);
+    setAppPassword("");
+    setPasswordMsg("");
+  };
+
+  const handleSaveAppPassword = async (e) => {
+    e.preventDefault();
+    try {
+      await api.put(`/employees/${passwordFor.id}/mobile-password`, { password: appPassword });
+      setPasswordFor(null);
+      alert("Phone app password saved.");
+    } catch (error) {
+      setPasswordMsg(error.response?.data?.message || "Could not save the password.");
     }
   };
 
@@ -589,6 +611,15 @@ Updated: ${response.data.updated}`
                           </button>
 
                           <button
+                            onClick={() => openAppPassword(emp)}
+                            title="Set phone app password"
+                            aria-label="Set phone app password"
+                            className="p-1 text-slate-600 hover:bg-slate-100 rounded-md"
+                          >
+                            <Smartphone size={14} />
+                          </button>
+
+                          <button
                             onClick={() => handleOpenEdit(emp)}
                             className="p-1 px-1.5 text-slate-600 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
                           >
@@ -886,6 +917,38 @@ Updated: ${response.data.updated}`
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {passwordFor && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
+          <form onSubmit={handleSaveAppPassword} className="bg-white rounded-2xl w-full max-w-sm shadow-2xl p-5 space-y-4">
+            <h3 className="text-sm font-bold text-slate-800">
+              Phone app password: {passwordFor.first_name || passwordFor.firstName} ({passwordFor.id})
+            </h3>
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">New password</label>
+              <input
+                type="text"
+                required
+                minLength={8}
+                maxLength={72}
+                autoComplete="off"
+                value={appPassword}
+                onChange={(e) => setAppPassword(e.target.value)}
+                className="px-3 py-1.5 w-full border border-slate-200 rounded-lg text-xs outline-none"
+              />
+            </div>
+            {passwordMsg && <p role="alert" className="text-xs font-semibold text-rose-600">{passwordMsg}</p>}
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setPasswordFor(null)} className="px-4 py-2 text-xs border border-slate-200 rounded">
+                Cancel
+              </button>
+              <button type="submit" className="px-4 py-2 text-xs text-white bg-blue-600 hover:bg-blue-700 rounded">
+                Save password
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

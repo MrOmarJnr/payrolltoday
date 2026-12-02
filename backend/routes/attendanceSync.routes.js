@@ -15,6 +15,7 @@ const express = require("express");
 const crypto = require("crypto");
 const pool = require("../config/db");
 const hik = require("../services/hikvision.service");
+const mobileAccess = require("../controllers/mobileAccess.controller");
 
 const router = express.Router();
 
@@ -36,6 +37,9 @@ router.use((req, res, next) => {
   }
   next();
 });
+
+router.post("/login", mobileAccess.login);
+router.get("/employee-status/:id", mobileAccess.status);
 
 const pad = (n) => String(n).padStart(2, "0");
 function parts(ts) {
@@ -59,9 +63,21 @@ async function computeStatus(time) {
   } catch { return "Present"; }
 }
 
+function readLocation(loc) {
+  const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  const lat = num(loc?.latitude);
+  const lng = num(loc?.longitude);
+  if (lat === null || lng === null || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+    return [null, null, null, null];
+  }
+  const accuracy = num(loc.accuracy);
+  const address = typeof loc.address === "string" ? loc.address.slice(0, 500) : null;
+  return [lat, lng, accuracy !== null && accuracy >= 0 && accuracy < 1e8 ? accuracy : null, address];
+}
+
 router.post("/clock", async (req, res) => {
   try {
-    const { email, employee_id, type, timestamp } = req.body || {};
+    const { email, employee_id, type, timestamp, location } = req.body || {};
     const kind = String(type || "").toUpperCase();
     if (kind !== "CLOCK_IN" && kind !== "CLOCK_OUT") {
       return res.status(400).json({ success: false, message: "type must be CLOCK_IN or CLOCK_OUT." });
@@ -82,32 +98,51 @@ router.post("/clock", async (req, res) => {
     }
 
     const { date, time } = parts(timestamp);
+    const gps = readLocation(location);
 
+    // MySQL assigns left to right: set each column before the one that compares against it.
     if (kind === "CLOCK_IN") {
       const status = await computeStatus(time);
+      const earliest = "clock_in IS NULL OR VALUES(clock_in) <= clock_in";
       await pool.query(
-        `INSERT INTO attendance_logs (id, employee_id, attendance_date, clock_in, status, source, is_manual)
-         VALUES (?, ?, ?, ?, ?, 'Mobile', 0)
+        `INSERT INTO attendance_logs
+           (id, employee_id, attendance_date, clock_in, status, source, is_manual,
+            clock_in_lat, clock_in_lng, clock_in_accuracy, clock_in_address)
+         VALUES (?, ?, ?, ?, ?, 'Mobile', 0, ?, ?, ?, ?)
          ON DUPLICATE KEY UPDATE
-           clock_in = IF(clock_in IS NULL OR VALUES(clock_in) < clock_in, VALUES(clock_in), clock_in),
-           status   = VALUES(status),
-           source   = 'Mobile'`,
-        [crypto.randomUUID(), empId, date, time, status]
+           clock_in_lat      = IF(${earliest}, VALUES(clock_in_lat), clock_in_lat),
+           clock_in_lng      = IF(${earliest}, VALUES(clock_in_lng), clock_in_lng),
+           clock_in_accuracy = IF(${earliest}, VALUES(clock_in_accuracy), clock_in_accuracy),
+           clock_in_address  = IF(${earliest}, VALUES(clock_in_address), clock_in_address),
+           status            = IF(${earliest}, VALUES(status), status),
+           clock_in          = IF(${earliest}, VALUES(clock_in), clock_in),
+           hours_worked      = IF(clock_out IS NOT NULL,
+                                  ROUND(TIME_TO_SEC(TIMEDIFF(clock_out, clock_in)) / 3600, 2),
+                                  hours_worked),
+           source            = 'Mobile'`,
+        [crypto.randomUUID(), empId, date, time, status, ...gps]
       );
       return res.json({ success: true, message: "Clock-in synced.", employee_id: empId, date, time, status });
     }
 
     // CLOCK_OUT
+    const latest = "clock_out IS NULL OR VALUES(clock_out) >= clock_out";
     await pool.query(
-      `INSERT INTO attendance_logs (id, employee_id, attendance_date, clock_out, source, is_manual)
-       VALUES (?, ?, ?, ?, 'Mobile', 0)
+      `INSERT INTO attendance_logs
+         (id, employee_id, attendance_date, clock_out, source, is_manual,
+          clock_out_lat, clock_out_lng, clock_out_accuracy, clock_out_address)
+       VALUES (?, ?, ?, ?, 'Mobile', 0, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE
-         clock_out    = VALUES(clock_out),
-         hours_worked = IF(clock_in IS NOT NULL,
-                           ROUND(TIME_TO_SEC(TIMEDIFF(VALUES(clock_out), clock_in)) / 3600, 2),
-                           hours_worked),
-         source       = 'Mobile'`,
-      [crypto.randomUUID(), empId, date, time]
+         clock_out_lat      = IF(${latest}, VALUES(clock_out_lat), clock_out_lat),
+         clock_out_lng      = IF(${latest}, VALUES(clock_out_lng), clock_out_lng),
+         clock_out_accuracy = IF(${latest}, VALUES(clock_out_accuracy), clock_out_accuracy),
+         clock_out_address  = IF(${latest}, VALUES(clock_out_address), clock_out_address),
+         clock_out          = IF(${latest}, VALUES(clock_out), clock_out),
+         hours_worked       = IF(clock_in IS NOT NULL,
+                                 ROUND(TIME_TO_SEC(TIMEDIFF(clock_out, clock_in)) / 3600, 2),
+                                 hours_worked),
+         source             = 'Mobile'`,
+      [crypto.randomUUID(), empId, date, time, ...gps]
     );
     return res.json({ success: true, message: "Clock-out synced.", employee_id: empId, date, time });
   } catch (e) {

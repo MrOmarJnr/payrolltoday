@@ -1,5 +1,8 @@
 const express = require("express");
 const multer = require("multer");
+const { requireAuth } = require("../middleware/auth.middleware");
+const { authorize } = require("../middleware/authorize.middleware");
+const { setPassword } = require("../controllers/mobileAccess.controller");
 
 const {
   getEmployees,
@@ -29,6 +32,8 @@ router.post(
 );
 
 router.put("/:id", updateEmployee);
+
+router.put("/:id/mobile-password", requireAuth, authorize("HR Officer"), setPassword);
 
 router.delete("/:id", deleteEmployee);
 

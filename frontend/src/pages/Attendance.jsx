@@ -59,6 +59,16 @@ EMP-2026-0001,2026-06-15 17:15:44`
     return String(value).substring(0, 5);
   };
 
+  const mapPlace = (lat, lng, accuracy) => {
+    if (lat == null || lng == null) return null;
+    const gps = `${Number(lat).toFixed(6)}, ${Number(lng).toFixed(6)}`;
+    return {
+      gps,
+      accuracy: accuracy == null ? "" : Math.round(Number(accuracy)),
+      url: `https://www.google.com/maps?q=${Number(lat)},${Number(lng)}`,
+    };
+  };
+
   const mapLog = (log) => ({
     id: log.id,
     employeeId: log.employee_id,
@@ -68,6 +78,8 @@ EMP-2026-0001,2026-06-15 17:15:44`
     status: log.status,
     hoursWorked: Number(log.hours_worked || 0),
     source: log.source,
+    inPlace: mapPlace(log.clock_in_lat, log.clock_in_lng, log.clock_in_accuracy),
+    outPlace: mapPlace(log.clock_out_lat, log.clock_out_lng, log.clock_out_accuracy),
   });
 
   const mapEmployee = (emp) => ({
@@ -306,6 +318,10 @@ EMP-2026-0001,2026-06-15 17:15:44`
           "Hours Worked": log.hoursWorked,
           Status: log.status,
           Source: log.source,
+          "Clock In Coordinates": log.inPlace?.gps || "",
+          "Clock In Accuracy (m)": log.inPlace?.accuracy ?? "",
+          "Clock Out Coordinates": log.outPlace?.gps || "",
+          "Clock Out Accuracy (m)": log.outPlace?.accuracy ?? "",
         };
       });
 
@@ -428,6 +444,8 @@ EMP-2026-0001,2026-06-15 17:15:44`
                   <th className="px-6 py-3.5">Total Hours</th>
                   <th className="px-6 py-3.5">Status</th>
                   <th className="px-6 py-3.5">Source</th>
+                  <th className="px-6 py-3.5">Clock In Location</th>
+                  <th className="px-6 py-3.5">Clock Out Location</th>
                   <th className="px-6 py-3.5 text-right">Actions</th>
                 </tr>
               </thead>
@@ -509,6 +527,24 @@ EMP-2026-0001,2026-06-15 17:15:44`
                           {log.source}
                         </span>
                       </td>
+
+                      {[log.inPlace, log.outPlace].map((place, i) => (
+                        <td key={i} className="px-6 py-3.5 text-xs font-mono">
+                          {place ? (
+                            <a
+                              href={place.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              title={place.accuracy !== "" ? `Accurate to ${place.accuracy} m` : undefined}
+                              className="text-blue-600 hover:underline"
+                            >
+                              {place.gps}
+                            </a>
+                          ) : (
+                            <span className="text-slate-400">-</span>
+                          )}
+                        </td>
+                      ))}
 
                       <td className="px-6 py-3.5 text-right">
                         <div className="flex justify-end gap-1">
